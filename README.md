@@ -110,6 +110,19 @@ docker compose up --build
 L'application est sur <http://localhost:3000>. La base n'expose aucun port vers l'hôte.
 Arrêt : `docker compose down` (ajouter `-v` pour effacer aussi les données).
 
+Le service `web` démarre seulement quand la base est `healthy` (`pg_isready`), puis passe
+lui-même `healthy` grâce à un test sur `/healthz`. Il tourne avec les mêmes protections que
+dans Kubernetes : disque du conteneur en lecture seule, aucune capacité Linux, pas d'élévation
+de privilèges, utilisateur non-root (UID 1000).
+
+```bash
+docker compose ps                           # db et web doivent être "(healthy)"
+curl -s http://localhost:3000/readyz        # {"status":"ready"}
+```
+
+Sans fichier `.env`, `docker compose up` s'arrête avec le message
+« Définir DB_PASSWORD dans .env (voir .env.example) » : aucun mot de passe par défaut.
+
 ## 4. Déploiement sur Kubernetes pas à pas
 
 Toutes les commandes se lancent depuis la racine du dépôt.
