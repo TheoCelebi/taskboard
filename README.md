@@ -290,11 +290,19 @@ Ouvrir <http://taskboard.local>.
 trivy image taskboard-web:1.0.0
 ```
 
-**NetworkPolicy (SEC-3)** — vérification avec un cluster lancé en `--cni=calico` :
+**NetworkPolicy (SEC-3)** — nécessite un plugin réseau qui applique les NetworkPolicy :
 ```bash
-kubectl run test --rm -it -n taskboard --image=postgres:16-alpine --restart=Never -- \
-  pg_isready -h db -p 5432       # sans label tier=web : "no response"
+minikube delete
+minikube start --driver=docker --cni=calico
+kubectl get pods -n kube-system -l k8s-app=calico-node     # attendre 1/1 Running
+# puis redéployer (section 4) et tester avec deux Pods jetables :
+kubectl run intrus --rm -it -n taskboard --image=postgres:16-alpine --restart=Never -- \
+  pg_isready -h db -p 5432 -t 5
+kubectl run autorise --rm -it -n taskboard --image=postgres:16-alpine --restart=Never \
+  --labels=app=taskboard,tier=web -- pg_isready -h db -p 5432 -t 5
 ```
+Résultat obtenu : `intrus` (sans label) → `db:5432 - no response` ; `autorise` (label `tier=web`)
+→ `db:5432 - accepting connections`.
 
 ## 8. Nettoyage
 
