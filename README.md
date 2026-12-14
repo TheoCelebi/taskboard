@@ -4,7 +4,7 @@ Application de gestion de tâches (Node.js + PostgreSQL), conteneurisée avec Do
 et déployée sur Kubernetes (minikube) : 2 réplicas web, base persistante,
 configuration externalisée, aucun mot de passe dans le dépôt.
 
-**Équipe :** Théo Celebi · Mathis Bernardé ([@MathisBernarde](https://github.com/MathisBernarde)) — module Docker & Kubernetes, Bachelor A3.
+**Équipe :** Théo Celebi · Mathis Bernardé ([@MathisBernarde](https://github.com/MathisBernarde)) · Valentin Guichard ([@Uitrez](https://github.com/Uitrez)) — module Docker & Kubernetes, Bachelor A3.
 
 ```
 Navigateur (poste hôte)
