@@ -49,6 +49,11 @@ function parseId(req, res) {
   return id;
 }
 
+// Un texte envoyé dans un autre encodage que l'UTF-8 (ex. curl sous Windows avec
+// des accents dans la ligne de commande) arrive avec des caractères de remplacement
+// « \uFFFD » : on le refuse plutôt que d'enregistrer un titre abîmé.
+const MAL_ENCODE = /\uFFFD/;
+
 // Lister
 app.get('/api/tasks', handle(async (req, res) => {
   const { rows } = await pool.query(`SELECT ${COLUMNS} FROM taches ORDER BY id`);
@@ -68,6 +73,7 @@ app.get('/api/tasks/:id', handle(async (req, res) => {
 app.post('/api/tasks', handle(async (req, res) => {
   const titre = typeof req.body.titre === 'string' ? req.body.titre.trim() : '';
   if (!titre) return res.status(400).json({ error: 'le champ "titre" est obligatoire' });
+  if (MAL_ENCODE.test(titre)) return res.status(400).json({ error: 'titre mal encodé (UTF-8 attendu)' });
   const { rows } = await pool.query(
     `INSERT INTO taches (titre) VALUES ($1) RETURNING ${COLUMNS}`,
     [titre.slice(0, 200)],
@@ -85,6 +91,9 @@ app.patch('/api/tasks/:id', handle(async (req, res) => {
   }
   if (titre !== undefined && (typeof titre !== 'string' || !titre.trim())) {
     return res.status(400).json({ error: 'titre invalide' });
+  }
+  if (titre !== undefined && MAL_ENCODE.test(titre)) {
+    return res.status(400).json({ error: 'titre mal encodé (UTF-8 attendu)' });
   }
   if (terminee !== undefined && typeof terminee !== 'boolean') {
     return res.status(400).json({ error: 'terminee doit être un booléen' });
