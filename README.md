@@ -303,7 +303,23 @@ Ouvrir <http://taskboard.local>.
 **Trivy (DOC-7)**
 ```bash
 trivy image taskboard-web:1.0.0
+# Windows sans installation (Git Bash) :
+MSYS_NO_PATHCONV=1 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+  aquasec/trivy:latest image taskboard-web:1.0.0
 ```
+
+Résultat avec Trivy 0.77.0 (14/12/2026, base de vulnérabilités du jour ; 18 paquets Alpine et 83 paquets npm analysés) :
+
+| Image | Alpine | Paquets npm | Taille (disque / compressée) |
+|---|---|---|---|
+| Avant : étape finale `node:22-alpine` | 0 | 51 (1 critique, 34 hautes, 15 moyennes, 1 basse) | 246 Mo / 62,4 Mo |
+| Après : étape finale `alpine:3.25` + binaire `node` | 0 | 0 | 202 Mo / 53,9 Mo |
+
+Les 51 failles étaient toutes dans le **npm fourni avec l'image node** (`tar`, `cross-spawn`,
+`brace-expansion`…), jamais dans le code ni dans ses dépendances (`express`, `pg`). npm ne sert
+qu'à installer les dépendances : il reste dans l'étape de build et n'est plus copié dans l'image
+finale. Limite : Trivy ne lit pas la version du binaire `node` lui-même (copié sans gestionnaire
+de paquets) ; on suit donc les mises à jour de sécurité de Node 22 en reconstruisant l'image.
 
 **NetworkPolicy (SEC-3)** — nécessite un plugin réseau qui applique les NetworkPolicy :
 ```bash
