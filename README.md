@@ -22,6 +22,14 @@ Navigateur (poste hôte)
 └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
+## Répartition du travail
+
+| Membre | GitHub | Rôle | Travail |
+|---|---|---|---|
+| Théo Celebi | [@TheoCelebi](https://github.com/TheoCelebi) | Cluster | déploiement sur minikube, scénarios de recette T1 à T9, bonus Ingress et NetworkPolicy, mesures de ressources |
+| Mathis Bernardé | [@MathisBernarde](https://github.com/MathisBernarde) | Image | lancement local avec Docker Compose, analyse Trivy, taille de l'image, vérification du README sur un cluster neuf |
+| Valentin Guichard | [@Uitrez](https://github.com/Uitrez) | Rendu | captures de la recette, finalisation du rapport, export PDF, envoi du rendu |
+
 ## Sommaire
 
 1. [Prérequis et versions](#1-prérequis-et-versions)
@@ -32,6 +40,8 @@ Navigateur (poste hôte)
 6. [Scénarios de recette T1 à T9](#6-scénarios-de-recette-t1-à-t9)
 7. [Bonus](#7-bonus)
 8. [Nettoyage](#8-nettoyage)
+
+La répartition détaillée et la justification des choix techniques sont dans le rapport (`docs/rapport.pdf`).
 
 ---
 
