@@ -24,11 +24,15 @@ Navigateur (poste hôte)
 
 ## Répartition du travail
 
-| Membre | GitHub | Rôle | Travail |
+Chaque membre a pris en charge une partie complète du projet, de la conception aux tests et à la documentation.
+
+| | Théo Celebi ([@TheoCelebi](https://github.com/TheoCelebi)) | Mathis Bernardé ([@MathisBernarde](https://github.com/MathisBernarde)) | Valentin Guichard ([@Uitrez](https://github.com/Uitrez)) |
 |---|---|---|---|
-| Théo Celebi | [@TheoCelebi](https://github.com/TheoCelebi) | Cluster | déploiement sur minikube, scénarios de recette T1 à T9, bonus Ingress et NetworkPolicy, mesures de ressources |
-| Mathis Bernardé | [@MathisBernarde](https://github.com/MathisBernarde) | Image | lancement local avec Docker Compose, analyse Trivy, taille de l'image, vérification du README sur un cluster neuf |
-| Valentin Guichard | [@Uitrez](https://github.com/Uitrez) | Rendu | captures de la recette, finalisation du rapport, export PDF, envoi du rendu |
+| **Partie** | Base de données et configuration | Application et image Docker | Déploiement web et exposition |
+| **Fichiers** | `k8s/00` à `21` (namespace, ConfigMaps, Secret, StatefulSet, PVC, Service db), `k8s/50` (NetworkPolicy), `db/init.sql` | `app/` (code, Dockerfile, `.dockerignore`), `compose.yaml`, `.env.example` | `k8s/30` à `40` (Deployment, sondes, ressources, securityContext, Service web, Ingress) |
+| **Tests** | T1, T4, T7 | T3, T8, T9 | T2, T5, T6 |
+| **Bonus** | DB-7 (sonde `pg_isready`), SEC-3 (NetworkPolicy) | APP-6 (nom du Pod), DOC-7 (Trivy) | K8S-8 (Ingress) |
+| **Documentation** | README : prérequis, déploiement ; rapport : introduction, architecture, base de données | README : Compose, API ; rapport : application et image, sécurité, autres environnements | README : recette, bonus, nettoyage ; rapport : déploiement, recette, difficultés, export PDF |
 
 ## Sommaire
 
