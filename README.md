@@ -59,6 +59,12 @@ La répartition détaillée et la justification des choix techniques sont dans l
 | kubectl | _à compléter : `kubectl version --client`_ |
 | Git | _à compléter : `git --version`_ |
 
+**Sous Windows** : installer Docker Desktop (backend WSL 2), minikube et kubectl, puis lancer
+toutes les commandes de ce README dans **Git Bash** (fourni avec Git for Windows), où elles
+fonctionnent telles quelles. Dans PowerShell, la syntaxe diffère (`$env:URL=...` au lieu de
+`export URL=...`, `curl.exe` au lieu de `curl`, pas de `grep`). Le fichier hosts pour l'Ingress est
+`C:\Windows\System32\drivers\etc\hosts` (à modifier en administrateur).
+
 Images utilisées : `node:22-alpine` (application) et `postgres:16-alpine` (base).
 Pile : Node.js 22, Express 4, pilote `pg` 8, PostgreSQL 16.
 
