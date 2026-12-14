@@ -118,6 +118,13 @@ app.use(express.static(path.join(__dirname, '..', 'public')));
 // Gestion des erreurs : base indisponible => 503, sinon 500.
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
+  // Corps JSON illisible ou trop gros : c'est une erreur du client (400, 413), pas du serveur.
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'corps JSON invalide' });
+  }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'corps de requête trop gros' });
+  }
   console.error('[api]', err.message);
   const dbDown = ['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', '57P03'].includes(err.code)
     || /timeout|terminated/i.test(err.message);
