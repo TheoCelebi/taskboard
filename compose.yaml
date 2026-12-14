@@ -42,6 +42,20 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
+    # Mêmes protections que le securityContext du Deployment (k8s/30) :
+    # système de fichiers en lecture seule, aucune capacité Linux, pas d'élévation.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Équivalent de la livenessProbe : node interroge /healthz (pas de curl dans l'image).
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
 
 volumes:
   db-data:
