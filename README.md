@@ -51,13 +51,15 @@ La répartition détaillée et la justification des choix techniques sont dans l
 
 ## 1. Prérequis et versions
 
+Versions relevées sur le poste de démonstration (macOS, Apple Silicon) :
+
 | Outil | Version utilisée |
 |---|---|
-| Docker | _à compléter : `docker version --format '{{.Server.Version}}'`_ |
-| minikube | _à compléter : `minikube version --short`_ |
-| Kubernetes (cluster) | _à compléter : `kubectl version`_ |
-| kubectl | _à compléter : `kubectl version --client`_ |
-| Git | _à compléter : `git --version`_ |
+| Docker (Docker Desktop) | 28.4.0 |
+| minikube (driver docker) | v1.39.0 |
+| Kubernetes (cluster) | v1.37.0 |
+| kubectl | v1.37.2 (Kustomize v5.8.1) |
+| Git | 2.51.0 |
 
 **Sous Windows** : installer Docker Desktop (backend WSL 2), minikube et kubectl, puis lancer
 toutes les commandes de ce README dans **Git Bash** (fourni avec Git for Windows), où elles
