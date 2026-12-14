@@ -216,11 +216,15 @@ Attendu : la page TaskBoard s'ouvre et affiche les 3 tâches d'exemple.
 **T3 — Écriture et lecture**
 ```bash
 for t in "Préparer la démo" "Relire le rapport" "Tester T4"; do
-  curl -s -X POST "$URL/api/tasks" -H 'Content-Type: application/json' -d "{\"titre\":\"$t\"}"; echo
+  printf '{"titre":"%s"}' "$t" |
+    curl -s -X POST "$URL/api/tasks" -H 'Content-Type: application/json' --data-binary @-; echo
 done
 curl -s "$URL/api/tasks"
 ```
 Attendu : les 3 nouvelles tâches apparaissent, aussi après un rafraîchissement de la page.
+Le JSON passe par l'entrée standard (`--data-binary @-`) et non par `-d "..."` : sous Windows,
+les accents écrits dans la ligne de commande ne partent pas en UTF-8, et l'API répond alors
+400 « titre mal encodé ».
 
 **T4 — Persistance**
 ```bash
