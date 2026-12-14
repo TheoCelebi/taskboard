@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TaskBoard</title>
+  <style>
+    :root { --bg: #f5f6f8; --card: #fff; --text: #1f2430; --muted: #6b7280; --accent: #2563eb; --done: #9ca3af; --border: #e5e7eb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 640px; margin: 48px auto; padding: 0 16px; }
+    h1 { margin: 0 0 4px; font-size: 28px; }
+    .pod { color: var(--muted); font-size: 14px; margin-bottom: 24px; }
+    .pod code { background: #e8edff; color: #1e3a8a; padding: 2px 6px; border-radius: 4px; }
+    form { display: flex; gap: 8px; margin-bottom: 16px; }
+    input[type=text] { flex: 1; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 15px; }
+    button { padding: 10px 14px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-size: 15px; cursor: pointer; }
+    ul { list-style: none; padding: 0; margin: 0; background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
+    li { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+    li:last-child { border-bottom: 0; }
+    li.done .titre { text-decoration: line-through; color: var(--done); }
+    .titre { flex: 1; }
+    .date { color: var(--muted); font-size: 12px; }
+    .del { background: transparent; color: #dc2626; padding: 4px 8px; }
+    .vide, .erreur { padding: 16px; color: var(--muted); }
+    .erreur { color: #b91c1c; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>TaskBoard</h1>
+  <!-- APP-6 : nom du Pod qui a servi la requête, pour voir la répartition de charge -->
+  <div class="pod">Servi par le pod <code id="hostname">…</code> · version <code id="version">…</code></div>
+
+  <form id="form">
+    <input id="titre" type="text" placeholder="Nouvelle tâche…" maxlength="200" required>
+    <button type="submit">Ajouter</button>
+  </form>
+
+  <ul id="liste"><li class="vide">Chargement…</li></ul>
+</main>
+
+<script>
+  const liste = document.getElementById('liste');
+
+  async function api(method, url, body) {
+    const res = await fetch(url, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!res.ok && res.status !== 204) throw new Error((await res.json()).error || res.statusText);
+    return res.status === 204 ? null : res.json();
+  }
+
+  function ligne(t) {
+    const li = document.createElement('li');
+    if (t.terminee) li.className = 'done';
+
+    const coche = document.createElement('input');
+    coche.type = 'checkbox';
+    coche.checked = t.terminee;
+    coche.onchange = () => api('PATCH', `/api/tasks/${t.id}`, { terminee: coche.checked }).then(charger);
+
+    const titre = document.createElement('span');
+    titre.className = 'titre';
+    titre.textContent = t.titre;
+
+    const date = document.createElement('span');
+    date.className = 'date';
+    date.textContent = new Date(t.date_creation).toLocaleString('fr-FR');
+
+    const suppr = document.createElement('button');
+    suppr.className = 'del';
+    suppr.textContent = '✕';
+    suppr.title = 'Supprimer';
+    suppr.onclick = () => api('DELETE', `/api/tasks/${t.id}`).then(charger);
+
+    li.append(coche, titre, date, suppr);
+    return li;
+  }
+
+  async function charger() {
+    try {
+      const taches = await api('GET', '/api/tasks');
+      liste.replaceChildren(...(taches.length ? taches.map(ligne) : [Object.assign(document.createElement('li'), { className: 'vide', textContent: 'Aucune tâche.' })]));
+    } catch (e) {
+      liste.innerHTML = '';
+      liste.append(Object.assign(document.createElement('li'), { className: 'erreur', textContent: 'Erreur : ' + e.message }));
+    }
+  }
+
+  document.getElementById('form').onsubmit = async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('titre');
+    await api('POST', '/api/tasks', { titre: input.value });
+    input.value = '';
+    charger();
+  };
+
+  api('GET', '/api/info').then((i) => {
+    document.getElementById('hostname').textContent = i.hostname;
+    document.getElementById('version').textContent = i.version;
+  });
+  charger();
+</script>
+</body>
+</html>

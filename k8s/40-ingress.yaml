@@ -1,0 +1,27 @@
+# K8S-8 (bonus) : exposition par un Ingress avec un nom d'hôte.
+# Prérequis : minikube addons enable ingress
+# Puis : ajouter "127.0.0.1 taskboard.local" (macOS/Windows avec le driver docker,
+#        en lançant "minikube tunnel") ou "<minikube ip> taskboard.local" dans /etc/hosts.
+# Sans contrôleur Ingress, cet objet est créé mais reste simplement inactif :
+# le NodePort continue de fonctionner.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  namespace: taskboard
+  labels:
+    app: taskboard
+    tier: web
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: taskboard.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  name: http

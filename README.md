@@ -1,0 +1,286 @@
+# TaskBoard — conteneurisation et orchestration
+
+Application de gestion de tâches (Node.js + PostgreSQL), conteneurisée avec Docker
+et déployée sur Kubernetes (minikube) : 2 réplicas web, base persistante,
+configuration externalisée, aucun mot de passe dans le dépôt.
+
+**Équipe :** Théo Celebi · Mathis Bernardé ([@MathisBernarde](https://github.com/MathisBernarde)) — module Docker & Kubernetes, Bachelor A3.
+
+```
+Navigateur (poste hôte)
+   │  http://<IP du nœud>:30080   (ou Ingress : http://taskboard.local)
+   ▼
+┌──────────────────────────── namespace : taskboard ────────────────────────────┐
+│  Service "web" (NodePort 30080) ──► Deployment "web" (2 réplicas)             │
+│                                       env ◄─ ConfigMap "web-config"           │
+│                                       env ◄─ Secret "db-credentials"          │
+│                                         │                                     │
+│                                         ▼  db:5432 (DNS interne)              │
+│  Service "db" (ClusterIP) ───────────► StatefulSet "db" (1 réplica)           │
+│                                       volume ◄─ PVC "db-data-db-0" (1 Gi)     │
+│                                       init   ◄─ ConfigMap "db-init" (SQL)     │
+└───────────────────────────────────────────────────────────────────────────────┘
+```
+
+## Sommaire
+
+1. [Prérequis et versions](#1-prérequis-et-versions)
+2. [Structure du dépôt](#2-structure-du-dépôt)
+3. [Lancement local avec Docker Compose](#3-lancement-local-avec-docker-compose)
+4. [Déploiement sur Kubernetes pas à pas](#4-déploiement-sur-kubernetes-pas-à-pas)
+5. [API](#5-api)
+6. [Scénarios de recette T1 à T9](#6-scénarios-de-recette-t1-à-t9)
+7. [Bonus](#7-bonus)
+8. [Nettoyage](#8-nettoyage)
+
+---
+
+## 1. Prérequis et versions
+
+| Outil | Version utilisée |
+|---|---|
+| Docker | _à compléter : `docker version --format '{{.Server.Version}}'`_ |
+| minikube | _à compléter : `minikube version --short`_ |
+| Kubernetes (cluster) | _à compléter : `kubectl version`_ |
+| kubectl | _à compléter : `kubectl version --client`_ |
+| Git | _à compléter : `git --version`_ |
+
+Images utilisées : `node:22-alpine` (application) et `postgres:16-alpine` (base).
+Pile : Node.js 22, Express 4, pilote `pg` 8, PostgreSQL 16.
+
+## 2. Structure du dépôt
+
+```
+taskboard/
+├── app/                          # application Node.js
+│   ├── src/                      # server.js (API + sondes), config.js, db.js
+│   ├── public/index.html         # page HTML simple
+│   ├── package.json / package-lock.json
+│   ├── Dockerfile                # build multi-étapes, utilisateur non-root
+│   └── .dockerignore
+├── db/init.sql                   # schéma + données d'exemple (utilisé par compose)
+├── compose.yaml                  # lancement local (DOC-6)
+├── .env.example                  # modèle des variables pour compose (sans vrai mot de passe)
+├── k8s/
+│   ├── 00-namespace.yaml
+│   ├── 10-configmap.yaml         # DB_HOST, DB_PORT, DB_NAME, DB_USER, APP_PORT
+│   ├── 11-secret.example.yaml    # modèle commenté, sans vrai mot de passe
+│   ├── 12-db-init-configmap.yaml # script SQL monté dans /docker-entrypoint-initdb.d
+│   ├── 20-db-statefulset.yaml    # PostgreSQL + volumeClaimTemplate 1 Gi
+│   ├── 21-db-service.yaml        # ClusterIP "db"
+│   ├── 30-web-deployment.yaml    # 2 réplicas, sondes, ressources, securityContext
+│   ├── 31-web-service.yaml       # NodePort 30080
+│   ├── 40-ingress.yaml           # bonus : taskboard.local
+│   └── 50-networkpolicy.yaml     # bonus : seule l'appli web peut joindre la base
+├── docs/
+│   ├── architecture.png
+│   └── rapport.pdf
+└── README.md
+```
+
+## 3. Lancement local avec Docker Compose
+
+```bash
+cp .env.example .env          # puis remplacer "changez-moi" par un vrai mot de passe
+docker compose up --build
+```
+
+L'application est sur <http://localhost:3000>. La base n'expose aucun port vers l'hôte.
+Arrêt : `docker compose down` (ajouter `-v` pour effacer aussi les données).
+
+## 4. Déploiement sur Kubernetes pas à pas
+
+Toutes les commandes se lancent depuis la racine du dépôt.
+
+### 4.1 Démarrer le cluster
+
+```bash
+minikube start
+# Pour le bonus NetworkPolicy (SEC-3), démarrer plutôt avec : minikube start --cni=calico
+```
+
+### 4.2 Construire l'image et la charger dans le cluster (DOC-5)
+
+```bash
+docker build -t taskboard-web:1.0.0 --build-arg APP_VERSION=1.0.0 app/
+minikube image load taskboard-web:1.0.0
+```
+
+Variante sans passer par le Docker de l'hôte :
+`minikube image build -t taskboard-web:1.0.0 --build-opt=build-arg=APP_VERSION=1.0.0 app/`
+
+### 4.3 Créer le namespace puis le Secret (SEC-1)
+
+Le vrai mot de passe n'est jamais écrit dans le dépôt : on le donne directement à Kubernetes.
+
+```bash
+kubectl apply -f k8s/00-namespace.yaml
+kubectl create secret generic db-credentials \
+  --namespace taskboard \
+  --from-literal=DB_PASSWORD='choisissez-un-mot-de-passe'
+```
+
+### 4.4 Déployer tout le reste en une commande (K8S-7)
+
+```bash
+kubectl apply -f k8s/
+kubectl get all -n taskboard
+kubectl wait --for=condition=Ready pod --all -n taskboard --timeout=120s
+```
+
+### 4.5 Accéder à l'application
+
+```bash
+minikube service web -n taskboard
+```
+
+Sous macOS et Windows (driver docker), cette commande ouvre un tunnel et le navigateur ;
+il faut laisser le terminal ouvert. Sous Linux, l'adresse est aussi `http://$(minikube ip):30080`.
+
+## 5. API
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| GET | `/api/tasks` | lister les tâches |
+| GET | `/api/tasks/:id` | lire une tâche |
+| POST | `/api/tasks` | créer — corps `{"titre": "..."}` |
+| PATCH | `/api/tasks/:id` | modifier / terminer — corps `{"titre": "...", "terminee": true}` |
+| DELETE | `/api/tasks/:id` | supprimer |
+| GET | `/healthz` | 200 si le processus tourne (n'interroge pas la base) |
+| GET | `/readyz` | 200 si la base répond, 503 sinon |
+| GET | `/api/info` | nom du Pod (`HOSTNAME`) et version de l'image |
+
+Une tâche contient `id`, `titre`, `terminee` et `date_creation`.
+
+Variables d'environnement lues par l'application (aucune valeur par défaut, l'appli
+s'arrête si l'une manque) : `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `APP_PORT`.
+
+## 6. Scénarios de recette T1 à T9
+
+Dans les commandes `curl`, remplacer `$URL` par l'adresse donnée par
+`minikube service web -n taskboard --url` (garder ce terminal ouvert sous macOS/Windows).
+
+```bash
+export URL=$(minikube service web -n taskboard --url | head -1)   # Linux
+# macOS/Windows : lancer la commande dans un terminal à part et copier l'adresse affichée
+```
+
+**T1 — Déploiement complet**
+```bash
+kubectl apply -f k8s/
+kubectl get all -n taskboard
+```
+Attendu : `db-0` et les 2 Pods `web-…` sont `Running` et `1/1 Ready` en moins de 2 minutes.
+
+**T2 — Accès externe**
+```bash
+minikube service web -n taskboard
+```
+Attendu : la page TaskBoard s'ouvre et affiche les 3 tâches d'exemple.
+
+**T3 — Écriture et lecture**
+```bash
+for t in "Préparer la démo" "Relire le rapport" "Tester T4"; do
+  curl -s -X POST "$URL/api/tasks" -H 'Content-Type: application/json' -d "{\"titre\":\"$t\"}"; echo
+done
+curl -s "$URL/api/tasks"
+```
+Attendu : les 3 nouvelles tâches apparaissent, aussi après un rafraîchissement de la page.
+
+**T4 — Persistance**
+```bash
+kubectl delete pod db-0 -n taskboard
+kubectl get pods -n taskboard -w          # attendre que db-0 redevienne 1/1, puis Ctrl+C
+curl -s "$URL/api/tasks"
+```
+Attendu : `db-0` est recréé, rattaché au même PVC `db-data-db-0`, et les tâches sont toujours là.
+
+**T5 — Auto-réparation**
+```bash
+kubectl get pods -n taskboard -l tier=web
+kubectl delete pod <nom-d-un-pod-web> -n taskboard
+kubectl get pods -n taskboard -l tier=web   # un nouveau Pod remplace l'ancien
+curl -s "$URL/api/tasks"                    # l'autre réplica répond pendant ce temps
+```
+
+**T6 — Readiness**
+```bash
+kubectl scale statefulset db --replicas=0 -n taskboard
+kubectl get pods -n taskboard -l tier=web -w   # les Pods passent à 0/1, RESTARTS reste à 0
+kubectl scale statefulset db --replicas=1 -n taskboard
+kubectl get pods -n taskboard -w               # les Pods web repassent à 1/1
+```
+Explication : `/healthz` (liveness) ne dépend pas de la base, donc Kubernetes ne
+redémarre pas les Pods ; `/readyz` (readiness) renvoie 503, donc le Service arrête
+simplement de leur envoyer du trafic.
+
+**T7 — Isolation de la base**
+```bash
+kubectl get svc -n taskboard
+```
+Attendu : `db` est de type `ClusterIP`, sans NodePort ; seul `web` expose `30080`.
+
+**T8 — Secrets**
+```bash
+git grep -n -i -E "password|passwd|mot de passe" -- . ':!README.md'
+docker history --no-trunc taskboard-web:1.0.0 | grep -i -E "password|secret" || echo "rien dans l'image"
+kubectl exec -n taskboard deploy/web -- env | grep DB_PASSWORD   # présent seulement à l'exécution
+```
+Attendu : dans le dépôt, uniquement des noms de variables et des valeurs factices
+(`changez-moi`, `<votre-mot-de-passe>`) ; rien dans l'historique de l'image.
+
+**T9 — Mise à jour et retour arrière**
+```bash
+docker build -t taskboard-web:1.1.0 --build-arg APP_VERSION=1.1.0 app/
+minikube image load taskboard-web:1.1.0
+kubectl set image deployment/web web=taskboard-web:1.1.0 -n taskboard
+kubectl rollout status deployment/web -n taskboard
+# la page affiche maintenant "version 1.1.0"
+kubectl rollout history deployment/web -n taskboard
+kubectl rollout undo deployment/web -n taskboard
+kubectl rollout status deployment/web -n taskboard
+```
+Pour vérifier l'absence de coupure, lancer dans un autre terminal pendant la mise à jour :
+`while true; do curl -s -o /dev/null -w "%{http_code}\n" "$URL/api/tasks"; sleep 0.3; done`
+(il ne doit afficher que des `200`).
+
+## 7. Bonus
+
+| ID | Bonus | Où |
+|---|---|---|
+| APP-6 | La page affiche le nom du Pod qui a servi la requête | `app/public/index.html`, `/api/info` |
+| DB-7 | readinessProbe `pg_isready` sur la base | `k8s/20-db-statefulset.yaml` |
+| K8S-8 | Ingress `taskboard.local` | `k8s/40-ingress.yaml` |
+| SEC-3 | NetworkPolicy : seuls les Pods `tier: web` joignent le port 5432 | `k8s/50-networkpolicy.yaml` |
+| DOC-7 | Analyse de vulnérabilités avec Trivy | voir ci-dessous et le rapport |
+
+**Ingress (K8S-8)**
+```bash
+minikube addons enable ingress
+kubectl apply -f k8s/40-ingress.yaml
+# macOS/Windows (driver docker) : dans un terminal à part
+minikube tunnel
+# puis ajouter cette ligne dans /etc/hosts : 127.0.0.1 taskboard.local
+# (Linux : "<résultat de minikube ip> taskboard.local")
+```
+Ouvrir <http://taskboard.local>.
+
+**Trivy (DOC-7)**
+```bash
+trivy image taskboard-web:1.0.0
+```
+
+**NetworkPolicy (SEC-3)** — vérification avec un cluster lancé en `--cni=calico` :
+```bash
+kubectl run test --rm -it -n taskboard --image=postgres:16-alpine --restart=Never -- \
+  pg_isready -h db -p 5432       # sans label tier=web : "no response"
+```
+
+## 8. Nettoyage
+
+```bash
+kubectl delete namespace taskboard     # supprime tous les objets, PVC compris
+minikube image rm taskboard-web:1.0.0 taskboard-web:1.1.0
+docker compose down -v                 # si la version compose a été lancée
+minikube stop                          # ou "minikube delete" pour tout effacer
+```

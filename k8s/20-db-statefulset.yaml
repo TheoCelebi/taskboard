@@ -1,0 +1,97 @@
+# DB-1, DB-2, DB-4 : PostgreSQL déployé par un StatefulSet à 1 réplica.
+# Pourquoi un StatefulSet ? La base a un état : le Pod garde un nom stable (db-0)
+# et retrouve toujours SON volume (PVC db-data-db-0), même s'il est recréé (T4).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+  namespace: taskboard
+  labels:
+    app: taskboard
+    tier: db
+spec:
+  serviceName: db            # Service qui gère l'identité réseau du StatefulSet
+  replicas: 1
+  selector:
+    matchLabels:
+      app: taskboard
+      tier: db
+  template:
+    metadata:
+      labels:
+        app: taskboard
+        tier: db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine          # DB-1 : version précise, jamais "latest"
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            # DB-3 : nom de la base et utilisateur depuis la ConfigMap…
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: web-config
+                  key: DB_NAME
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: web-config
+                  key: DB_USER
+            # …et mot de passe depuis le Secret.
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: DB_PASSWORD
+            # Le point de montage d'un volume contient souvent "lost+found" :
+            # postgres refuse d'initialiser un dossier non vide, d'où ce sous-dossier.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: db-data                    # DB-4 : données sur le PVC
+              mountPath: /var/lib/postgresql/data
+            - name: db-init                    # DB-5 : script d'initialisation
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+          # DB-7 (bonus) : la base n'est "prête" que si elle accepte les connexions.
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -h 127.0.0.1"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -h 127.0.0.1"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          # K8S-5 : ressources réservées (requests) et plafond (limits).
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: db-init
+          configMap:
+            name: db-init
+  # DB-4 : un PVC est créé automatiquement pour chaque Pod (ici db-data-db-0).
+  # Il n'est PAS supprimé quand on supprime le Pod ou le StatefulSet.
+  volumeClaimTemplates:
+    - metadata:
+        name: db-data
+        labels:
+          app: taskboard
+          tier: db
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

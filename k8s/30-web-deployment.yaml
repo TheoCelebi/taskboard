@@ -1,0 +1,90 @@
+# K8S-2 : application web sans état => Deployment avec 2 réplicas interchangeables.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: taskboard
+  labels:
+    app: taskboard
+    tier: web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: taskboard
+      tier: web
+  # T9 : mise à jour progressive. On crée un nouveau Pod avant d'en retirer un ancien,
+  # et on n'enlève jamais un Pod prêt tant que le nouveau n'est pas prêt => pas de coupure.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  revisionHistoryLimit: 5          # permet "kubectl rollout undo"
+  template:
+    metadata:
+      labels:
+        app: taskboard
+        tier: web
+    spec:
+      # SEC-2 : Pod sans privilèges.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          # DOC-5 : image versionnée, chargée dans minikube (voir README).
+          # Pour T9 : remplacer 1.0.0 par 1.1.0 (ou kubectl set image).
+          image: taskboard-web:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          # K8S-3 : toute la configuration vient de la ConfigMap et du Secret.
+          envFrom:
+            - configMapRef:
+                name: web-config
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: DB_PASSWORD
+          # K8S-4 : liveness = "le processus vit ?" (ne dépend pas de la base,
+          # sinon une panne de la base ferait redémarrer les Pods en boucle : T6).
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          # readiness = "peut-il servir du trafic ?" (vrai seulement si la base répond).
+          # S'il n'est pas prêt, le Service ne lui envoie plus de requêtes.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          # K8S-5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          # SEC-2 : le conteneur ne peut pas gagner de privilèges.
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

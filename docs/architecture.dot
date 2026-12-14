@@ -1,0 +1,39 @@
+digraph G {
+  graph [rankdir=TB, fontname="Helvetica", bgcolor="white", pad=0.4, nodesep=0.5, ranksep=0.55, label="TaskBoard — architecture Kubernetes", labelloc=t, fontsize=20];
+  node  [fontname="Helvetica", fontsize=12, shape=box, style="rounded,filled", color="#94a3b8", fillcolor="#f8fafc", penwidth=1.2];
+  edge  [fontname="Helvetica", fontsize=10, color="#475569"];
+
+  user [label="Navigateur (poste hôte)", shape=box, fillcolor="#e0e7ff", color="#6366f1"];
+
+  subgraph cluster_ns {
+    label="namespace : taskboard"; fontsize=14; style="rounded,dashed"; color="#64748b"; margin=18;
+
+    ing  [label="Ingress « web »\ntaskboard.local (bonus)", fillcolor="#fef9c3", color="#ca8a04"];
+    svcw [label="Service « web »\nNodePort 30080", fillcolor="#dbeafe", color="#2563eb"];
+    subgraph cluster_dep { label="Deployment « web » — 2 réplicas"; style="rounded,filled"; fillcolor="#eff6ff"; color="#2563eb"; fontsize=12;
+      w1 [label="Pod web-…\nNode.js 22 · non-root\n/healthz · /readyz", fillcolor="white"];
+      w2 [label="Pod web-…\nNode.js 22 · non-root\n/healthz · /readyz", fillcolor="white"];
+    }
+    cm  [label="ConfigMap « web-config »\nDB_HOST, DB_PORT, DB_NAME,\nDB_USER, APP_PORT", shape=note, fillcolor="#f0fdf4", color="#16a34a"];
+    sec [label="Secret « db-credentials »\nDB_PASSWORD", shape=note, fillcolor="#fef2f2", color="#dc2626"];
+
+    svcd [label="Service « db »\nClusterIP 5432 (interne)", fillcolor="#dcfce7", color="#16a34a"];
+    subgraph cluster_sts { label="StatefulSet « db » — 1 réplica"; style="rounded,filled"; fillcolor="#f0fdf4"; color="#16a34a"; fontsize=12;
+      db0 [label="Pod db-0\nPostgreSQL 16", fillcolor="white"];
+    }
+    pvc  [label="PVC « db-data-db-0 »\n1 Gi", shape=cylinder, fillcolor="#f1f5f9"];
+    init [label="ConfigMap « db-init »\ninit.sql", shape=note, fillcolor="#f0fdf4", color="#16a34a"];
+    np   [label="NetworkPolicy (bonus)\nseuls tier=web → 5432", shape=note, fillcolor="#fff7ed", color="#ea580c"];
+  }
+
+  user -> svcw [label=" http://<IP nœud>:30080"];
+  user -> ing  [style=dashed, label=" http://taskboard.local"];
+  ing  -> svcw [style=dashed];
+  svcw -> w1; svcw -> w2;
+  cm  -> w1 [style=dotted, arrowhead=none]; sec -> w1 [style=dotted, arrowhead=none];
+  w1 -> svcd [label=" db:5432"]; w2 -> svcd;
+  svcd -> db0;
+  db0 -> pvc [label=" /var/lib/postgresql/data"];
+  init -> db0 [style=dotted, label=" initdb.d"];
+  np -> svcd [style=dotted, arrowhead=none];
+}

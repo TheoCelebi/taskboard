@@ -1,0 +1,19 @@
+# DB-6 : la base n'est joignable qu'à l'intérieur du cluster, sous le nom DNS "db"
+# (db.taskboard.svc.cluster.local). Type ClusterIP => aucun port ouvert vers l'extérieur.
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: taskboard
+  labels:
+    app: taskboard
+    tier: db
+spec:
+  type: ClusterIP
+  selector:
+    app: taskboard
+    tier: db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres

@@ -1,0 +1,7 @@
+# K8S-1 : tous les objets du projet vivent dans le namespace "taskboard".
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: taskboard
+  labels:
+    app: taskboard
