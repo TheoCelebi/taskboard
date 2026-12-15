@@ -266,7 +266,7 @@ Attendu : `db` est de type `ClusterIP`, sans NodePort ; seul `web` expose `30080
 ```bash
 git grep -n -i -E "password|passwd|mot de passe" -- . ':!README.md'
 docker history --no-trunc taskboard-web:1.0.0 | grep -i -E "password|secret" || echo "rien dans l'image"
-kubectl exec -n taskboard deploy/web -- env | grep DB_PASSWORD   # présent seulement à l'exécution
+kubectl exec -n taskboard deploy/web -- env | grep DB_PASSWORD | sed 's/=.*/=*****/'   # présent seulement à l'exécution, valeur masquée à l'écran
 ```
 Attendu : dans le dépôt, uniquement des noms de variables et des valeurs factices
 (`changez-moi`, `<votre-mot-de-passe>`) ; rien dans l'historique de l'image.
