@@ -105,8 +105,10 @@ taskboard/
 
 ## 3. Lancement local avec Docker Compose
 
+Copier le modèle, puis remplacer `changez-moi` par un vrai mot de passe dans `.env` :
+
 ```bash
-cp .env.example .env          # puis remplacer "changez-moi" par un vrai mot de passe
+cp .env.example .env
 docker compose up --build
 ```
 
@@ -118,9 +120,11 @@ lui-même `healthy` grâce à un test sur `/healthz`. Il tourne avec les mêmes 
 dans Kubernetes : disque du conteneur en lecture seule, aucune capacité Linux, pas d'élévation
 de privilèges, utilisateur non-root (UID 1000).
 
+Vérification : `db` et `web` doivent être `(healthy)`, et `/readyz` doit répondre `{"status":"ready"}`.
+
 ```bash
-docker compose ps                           # db et web doivent être "(healthy)"
-curl -s http://localhost:3000/readyz        # {"status":"ready"}
+docker compose ps
+curl -s http://localhost:3000/readyz
 ```
 
 Sans fichier `.env`, `docker compose up` s'arrête avec le message
@@ -128,14 +132,17 @@ Sans fichier `.env`, `docker compose up` s'arrête avec le message
 
 ## 4. Déploiement sur Kubernetes pas à pas
 
-Toutes les commandes se lancent depuis la racine du dépôt.
+Toutes les commandes se lancent depuis la racine du dépôt. Les blocs de commandes de ce README
+ne contiennent aucun commentaire : ils se collent tels quels dans zsh (macOS), bash (Linux) ou
+Git Bash (Windows).
 
 ### 4.1 Démarrer le cluster
 
 ```bash
 minikube start
-# Pour le bonus NetworkPolicy (SEC-3), démarrer plutôt avec : minikube start --cni=calico
 ```
+
+Pour le bonus NetworkPolicy (SEC-3), démarrer plutôt avec `minikube start --cni=calico`.
 
 ### 4.2 Construire l'image et la charger dans le cluster (DOC-5)
 
@@ -198,12 +205,17 @@ s'arrête si l'une manque) : `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PAS
 Dans les commandes `curl`, remplacer `$URL` par l'adresse donnée par
 `minikube service web -n taskboard --url` (garder ce terminal ouvert sous macOS/Windows).
 
+Sous Linux :
+
 ```bash
-export URL=$(minikube service web -n taskboard --url | head -1)   # Linux
-# macOS/Windows : lancer la commande dans un terminal à part et copier l'adresse affichée
+export URL=$(minikube service web -n taskboard --url | head -1)
 ```
 
-**T1 — Déploiement complet**
+Sous macOS et Windows, lancer `minikube service web -n taskboard --url` dans un terminal à part
+(il doit rester ouvert), puis copier l'adresse affichée : `export URL=http://127.0.0.1:<port>`.
+
+**T1 — Déploiement complet** (après les étapes 4.1 à 4.3 : cluster démarré, image chargée,
+namespace et Secret créés)
 ```bash
 kubectl apply -f k8s/
 kubectl get all -n taskboard
@@ -232,26 +244,39 @@ les accents écrits dans la ligne de commande ne partent pas en UTF-8, et l'API 
 **T4 — Persistance**
 ```bash
 kubectl delete pod db-0 -n taskboard
-kubectl get pods -n taskboard -w          # attendre que db-0 redevienne 1/1, puis Ctrl+C
+kubectl get pods -n taskboard -w
 curl -s "$URL/api/tasks"
 ```
+Attendre que `db-0` redevienne `1/1`, puis Ctrl+C avant le `curl`.
 Attendu : `db-0` est recréé, rattaché au même PVC `db-data-db-0`, et les tâches sont toujours là.
 
 **T5 — Auto-réparation**
 ```bash
 kubectl get pods -n taskboard -l tier=web
 kubectl delete pod <nom-d-un-pod-web> -n taskboard
-kubectl get pods -n taskboard -l tier=web   # un nouveau Pod remplace l'ancien
-curl -s "$URL/api/tasks"                    # l'autre réplica répond pendant ce temps
+kubectl get pods -n taskboard -l tier=web
+curl -s "$URL/api/tasks"
 ```
+Attendu : un nouveau Pod remplace l'ancien, et l'autre réplica répond pendant ce temps.
+Pour mesurer l'absence de coupure, lancer dans un autre terminal, avant la suppression du Pod,
+le script `scripts/suivi_web.py` (il interroge `/api/tasks` et compte les réponses 200 ;
+60 requêtes par défaut, réglable avec `--nombre`) :
+```bash
+python3 scripts/suivi_web.py "$URL"
+```
+Sous Windows : `py scripts/suivi_web.py "$URL"`. Résultats des essais sous Windows : `docs/recette-web.md`.
 
 **T6 — Readiness**
 ```bash
 kubectl scale statefulset db --replicas=0 -n taskboard
-kubectl get pods -n taskboard -l tier=web -w   # les Pods passent à 0/1, RESTARTS reste à 0
-kubectl scale statefulset db --replicas=1 -n taskboard
-kubectl get pods -n taskboard -w               # les Pods web repassent à 1/1
+kubectl get pods -n taskboard -l tier=web -w
 ```
+Attendu : les Pods web passent à `0/1` en 10 s environ, et `RESTARTS` reste à 0. Ctrl+C, puis :
+```bash
+kubectl scale statefulset db --replicas=1 -n taskboard
+kubectl get pods -n taskboard -w
+```
+Attendu : `db-0` puis les Pods web repassent à `1/1`.
 Explication : `/healthz` (liveness) ne dépend pas de la base, donc Kubernetes ne
 redémarre pas les Pods ; `/readyz` (readiness) renvoie 503, donc le Service arrête
 simplement de leur envoyer du trafic.
@@ -266,8 +291,10 @@ Attendu : `db` est de type `ClusterIP`, sans NodePort ; seul `web` expose `30080
 ```bash
 git grep -n -i -E "password|passwd|mot de passe" -- . ':!README.md'
 docker history --no-trunc taskboard-web:1.0.0 | grep -i -E "password|secret" || echo "rien dans l'image"
-kubectl exec -n taskboard deploy/web -- env | grep DB_PASSWORD | sed 's/=.*/=*****/'   # présent seulement à l'exécution, valeur masquée à l'écran
+kubectl exec -n taskboard deploy/web -- env | grep DB_PASSWORD | sed 's/=.*/=*****/'
 ```
+La dernière commande montre que `DB_PASSWORD` n'existe que dans le conteneur en cours
+d'exécution (valeur masquée à l'écran).
 Attendu : dans le dépôt, uniquement des noms de variables et des valeurs factices
 (`changez-moi`, `<votre-mot-de-passe>`) ; rien dans l'historique de l'image.
 
@@ -277,7 +304,9 @@ docker build -t taskboard-web:1.1.0 --build-arg APP_VERSION=1.1.0 app/
 minikube image load taskboard-web:1.1.0
 kubectl set image deployment/web web=taskboard-web:1.1.0 -n taskboard
 kubectl rollout status deployment/web -n taskboard
-# la page affiche maintenant "version 1.1.0"
+```
+La page affiche maintenant « version 1.1.0 ». Retour arrière :
+```bash
 kubectl rollout history deployment/web -n taskboard
 kubectl rollout undo deployment/web -n taskboard
 kubectl rollout status deployment/web -n taskboard
@@ -300,17 +329,19 @@ Pour vérifier l'absence de coupure, lancer dans un autre terminal pendant la mi
 ```bash
 minikube addons enable ingress
 kubectl apply -f k8s/40-ingress.yaml
-# macOS/Windows (driver docker) : dans un terminal à part
-minikube tunnel
-# puis ajouter cette ligne dans /etc/hosts : 127.0.0.1 taskboard.local
-# (Linux : "<résultat de minikube ip> taskboard.local")
 ```
+Sous macOS et Windows (driver docker), lancer `minikube tunnel` dans un terminal à part, puis
+ajouter la ligne `127.0.0.1 taskboard.local` dans `/etc/hosts` (Windows :
+`C:\Windows\System32\drivers\etc\hosts`, en administrateur). Sous Linux, la ligne est
+`<résultat de minikube ip> taskboard.local`.
 Ouvrir <http://taskboard.local>.
 
 **Trivy (DOC-7)**
 ```bash
 trivy image taskboard-web:1.0.0
-# Windows sans installation (Git Bash) :
+```
+Sous Windows sans installation (Git Bash) :
+```bash
 MSYS_NO_PATHCONV=1 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
   aquasec/trivy:latest image taskboard-web:1.0.0
 ```
@@ -332,8 +363,11 @@ de paquets) ; on suit donc les mises à jour de sécurité de Node 22 en reconst
 ```bash
 minikube delete
 minikube start --driver=docker --cni=calico
-kubectl get pods -n kube-system -l k8s-app=calico-node     # attendre 1/1 Running
-# puis redéployer (section 4) et tester avec deux Pods jetables :
+kubectl get pods -n kube-system -l k8s-app=calico-node
+```
+Attendre que `calico-node` soit `1/1 Running`, redéployer (section 4), puis tester avec deux
+Pods jetables :
+```bash
 kubectl run intrus --rm -it -n taskboard --image=postgres:16-alpine --restart=Never -- \
   pg_isready -h db -p 5432 -t 5
 kubectl run autorise --rm -it -n taskboard --image=postgres:16-alpine --restart=Never \
@@ -345,8 +379,10 @@ Résultat obtenu : `intrus` (sans label) → `db:5432 - no response` ; `autorise
 ## 8. Nettoyage
 
 ```bash
-kubectl delete namespace taskboard     # supprime tous les objets, PVC compris
+kubectl delete namespace taskboard
 minikube image rm taskboard-web:1.0.0 taskboard-web:1.1.0
-docker compose down -v                 # si la version compose a été lancée
-minikube stop                          # ou "minikube delete" pour tout effacer
+minikube stop
 ```
+`kubectl delete namespace` supprime tous les objets, PVC compris. Si la version Compose a été
+lancée : `docker compose down -v`. Pour tout effacer, `minikube delete` à la place de
+`minikube stop`.
