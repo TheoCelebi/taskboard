@@ -67,7 +67,8 @@ fonctionnent telles quelles. Dans PowerShell, la syntaxe diffère (`$env:URL=...
 `export URL=...`, `curl.exe` au lieu de `curl`, pas de `grep`). Le fichier hosts pour l'Ingress est
 `C:\Windows\System32\drivers\etc\hosts` (à modifier en administrateur).
 
-Images utilisées : `node:22-alpine` (application) et `postgres:16-alpine` (base).
+Images utilisées : `node:22-alpine3.25` pour construire l'application, `alpine:3.25` + le binaire
+`node` pour l'image finale (sans npm, voir DOC-7), et `postgres:16-alpine` pour la base.
 Pile : Node.js 22, Express 4, pilote `pg` 8, PostgreSQL 16.
 
 ## 2. Structure du dépôt
@@ -78,7 +79,7 @@ taskboard/
 │   ├── src/                      # server.js (API + sondes), config.js, db.js
 │   ├── public/index.html         # page HTML simple
 │   ├── package.json / package-lock.json
-│   ├── Dockerfile                # build multi-étapes, utilisateur non-root
+│   ├── Dockerfile                # build multi-étapes, image finale sans npm, non-root
 │   └── .dockerignore
 ├── db/init.sql                   # schéma + données d'exemple (utilisé par compose)
 ├── compose.yaml                  # lancement local (DOC-6)
@@ -96,7 +97,9 @@ taskboard/
 │   └── 50-networkpolicy.yaml     # bonus : seule l'appli web peut joindre la base
 ├── docs/
 │   ├── architecture.png
+│   ├── recette-web.md            # essais T2, T5, T6 et Ingress sous Windows
 │   └── rapport.pdf
+├── scripts/suivi_web.py          # T5 : suit les réponses HTTP pendant le remplacement d'un Pod
 └── README.md
 ```
 
