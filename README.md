@@ -51,7 +51,8 @@ La répartition détaillée et la justification des choix techniques sont dans l
 
 ## 1. Prérequis et versions
 
-Versions relevées sur le poste de démonstration (macOS, Apple Silicon) :
+Versions relevées sur le poste de démonstration (macOS, Apple Silicon) avec `docker version`,
+`minikube version`, `kubectl version` et `git --version` :
 
 | Outil | Version utilisée |
 |---|---|
